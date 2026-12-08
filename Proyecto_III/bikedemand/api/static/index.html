@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BikeDemand Ops · Capital Bikeshare</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<style>
+  :root { --dark:#10282B; --bg:#F4F3EE; --card:#FFFFFF; --line:#DEDBD0; --ink:#10282B; --muted:#56676A;
+          --empty:#D9682A; --full:#2F6DB5; --ok:#8FA3A6; --off:#4A4A4A; --teal:#2B8C7F; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Inter, "Segoe UI", Arial, sans-serif; background:var(--bg); color:var(--ink); font-size:15px; }
+  header { background:var(--dark); color:#F4F3EE; padding:14px 24px; display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+  header h1 { font-size:20px; margin:0; font-weight:700; letter-spacing:-.01em; }
+  header .sub { color:#B9D3CF; font-size:13px; }
+  .pill { padding:4px 12px; border-radius:999px; font-size:13px; font-weight:600; }
+  .pill.ok { background:#2B8C7F; color:#fff; } .pill.degraded { background:#E9A23B; color:#10282B; } .pill.down { background:#B3361F; color:#fff; }
+  header .spacer { flex:1; }
+  main { padding:18px 24px 40px; display:grid; gap:16px; grid-template-columns: 1.35fr 1fr; }
+  .kpis { grid-column:1/-1; display:grid; grid-template-columns:repeat(5,1fr); gap:12px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 16px; }
+  .kpi .v { font-size:28px; font-weight:700; } .kpi .l { color:var(--muted); font-size:13px; }
+  .kpi.empty .v { color:var(--empty); } .kpi.full .v { color:var(--full); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; min-width:0; }
+  .card h2 { font-size:16px; margin:0 0 10px; display:flex; align-items:center; gap:8px; }
+  .card h2 .meta { margin-left:auto; font-weight:400; color:var(--muted); font-size:12px; }
+  #map { height:470px; border-radius:8px; background:#E7EBE9; }
+  .legend { display:flex; gap:14px; font-size:12px; color:var(--muted); margin-top:8px; flex-wrap:wrap; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:-1px; }
+  select, button { font: inherit; font-size:13px; padding:5px 10px; border-radius:8px; border:1px solid var(--line); background:#fff; }
+  button.primary { background:var(--teal); color:#fff; border-color:var(--teal); cursor:pointer; }
+  button.primary:disabled { opacity:.6; cursor:progress; }
+  .table-wrap { max-height:470px; overflow:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--muted); font-weight:600; position:sticky; top:0; background:#fff; padding:6px; border-bottom:1px solid var(--line); }
+  td { padding:6px; border-bottom:1px solid #EEECE5; vertical-align:top; }
+  tr.act:hover { background:#F7F5EE; cursor:pointer; }
+  .tag { font-size:11px; font-weight:700; padding:2px 7px; border-radius:6px; white-space:nowrap; }
+  .tag.traslado { background:#E2F1EE; color:#1E6B60; } .tag.reponer { background:#FBE6D8; color:#93400F; } .tag.retirar { background:#DFE9F6; color:#1F4C85; }
+  .brief { white-space:normal; line-height:1.5; font-size:14px; } .brief ul { margin:6px 0 6px 18px; padding:0; }
+  .muted { color:var(--muted); font-size:12px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; grid-column:1/-1; }
+  .checks div { padding:4px 0; border-bottom:1px solid #EEECE5; font-size:13px; }
+  .err { color:#B3361F; font-size:13px; }
+  @media (max-width: 1000px) { main, .two { grid-template-columns:1fr; } .kpis { grid-template-columns:repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>BikeDemand Ops</h1><div class="sub">Plan de reequilibrado · Capital Bikeshare (Washington DC)</div></div>
+  <span id="health" class="pill degraded">Comprobando…</span>
+  <span class="spacer"></span>
+  <span class="sub" id="horizon">—</span>
+</header>
+
+<main>
+  <section class="kpis" aria-label="Indicadores del plan">
+    <div class="kpi"><div class="v" id="k-st">—</div><div class="l">estaciones evaluadas</div></div>
+    <div class="kpi empty"><div class="v" id="k-empty">—</div><div class="l">en riesgo de vaciarse</div></div>
+    <div class="kpi full"><div class="v" id="k-full">—</div><div class="l">en riesgo de llenarse</div></div>
+    <div class="kpi"><div class="v" id="k-bikes">—</div><div class="l">bicis a mover</div></div>
+    <div class="kpi"><div class="v" id="k-act">—</div><div class="l">acciones propuestas</div></div>
+  </section>
+
+  <section class="card">
+    <h2>Mapa de estaciones <span class="meta row"><label for="zone">Zona</label><select id="zone"><option value="">Todas</option></select></span></h2>
+    <div id="map" role="img" aria-label="Mapa de estaciones coloreadas por riesgo"></div>
+    <div class="legend">
+      <span><span class="dot" style="background:var(--empty)"></span>Se vacía</span>
+      <span><span class="dot" style="background:var(--full)"></span>Se llena</span>
+      <span><span class="dot" style="background:var(--ok)"></span>Sin riesgo</span>
+      <span><span class="dot" style="background:var(--off)"></span>Fuera de servicio</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Acciones prioritarias <span class="meta" id="a-meta"></span></h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>Plazo</th><th>Acción</th><th>Bicis</th><th>Zona</th></tr></thead>
+      <tbody id="actions"><tr><td colspan="5" class="muted">Cargando…</td></tr></tbody>
+    </table></div>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <h2>Estación <span class="meta">haz clic en el mapa o en una acción</span></h2>
+      <div id="station" class="muted">Selecciona una estación para ver su stock previsto.</div>
+    </section>
+    <section class="card">
+      <h2>Parte para conductores (IA) <span class="meta" id="r-meta"></span></h2>
+      <div class="row" style="margin-bottom:8px">
+        <select id="r-zone" aria-label="Zona del parte"><option value="">Todas las zonas</option></select>
+        <select id="r-provider" aria-label="Proveedor de IA"><option value="">Proveedor por defecto</option><option>nvidia</option><option>hf</option><option>mock</option></select>
+        <button class="primary" id="r-btn">Regenerar con IA</button>
+      </div>
+      <div id="report" class="brief muted">Cargando…</div>
+    </section>
+  </div>
+
+  <div class="two">
+    <section class="card">
+      <h2>Estado del servicio</h2>
+      <div id="checks" class="checks muted">Cargando…</div>
+    </section>
+    <section class="card">
+      <h2>Modelo por estación</h2>
+      <div id="model" class="checks muted">Cargando…</div>
+    </section>
+  </div>
+</main>
+
+<script>
+const COLORS = { vacia: "#D9682A", llena: "#2F6DB5", ok: "#8FA3A6", fuera_de_servicio: "#4A4A4A" };
+const RISK_TXT = { vacia: "se vacía", llena: "se llena", ok: "sin riesgo", fuera_de_servicio: "fuera de servicio" };
+const $ = (id) => document.getElementById(id);
+const bikes = (n) => `${n} ${n === 1 ? "bici" : "bicis"}`;
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+let STATIONS = [], ACTIONS = [], HOURS = [], map = null, markers = {};
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || body.error || `HTTP ${r.status}`);
+  return body;
+}
+
+function md(text) {  // markdown mínimo: **negrita**, viñetas y párrafos
+  const lines = esc(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").split("\n");
+  let html = "", inList = false;
+  for (const l of lines) {
+    const m = l.match(/^\s*[-*•]\s+(.*)/);
+    if (m) { if (!inList) { html += "<ul>"; inList = true; } html += `<li>${m[1]}</li>`; continue; }
+    if (inList) { html += "</ul>"; inList = false; }
+    if (l.trim().startsWith("#")) html += `<p><b>${l.replace(/^#+\s*/, "")}</b></p>`;
+    else if (l.trim()) html += `<p>${l}</p>`;
+  }
+  return html + (inList ? "</ul>" : "");
+}
+
+function actionText(a) {
+  if (a.type === "traslado") return `Mover de <b>${esc(a.from_name)}</b> a <b>${esc(a.to_name)}</b> <span class="muted">(${a.distance_km} km)</span>`;
+  if (a.type === "reponer") return `Reponer en <b>${esc(a.to_name)}</b>`;
+  return `Retirar de <b>${esc(a.from_name)}</b>`;
+}
+
+async function loadHealth() {
+  try {
+    const h = await api("/health");
+    const el = $("health"); el.className = "pill " + h.status;
+    el.textContent = h.status === "ok" ? "Servicio OK" : "Servicio degradado";
+    const c = h.checks, lr = c.last_run || {};
+    const deps = lr.dependencies ? Object.entries(lr.dependencies).map(([k, v]) => `${k}: <b>${v}</b>`).join(" · ") : "—";
+    $("checks").classList.remove("muted");
+    $("checks").innerHTML =
+      `<div>Estado global: <b>${h.status}</b> · proveedor IA por defecto: <b>${esc(h.ai_provider)}</b></div>` +
+      `<div>Modelo: <b>${esc(c.model?.status)}</b> ${c.model?.trained_at ? "· entrenado " + esc(c.model.trained_at) : ""}</div>` +
+      `<div>Último plan: ${lr.generated_at ? esc(lr.generated_at) + ` (hace ${lr.age_hours} h)` : esc(lr.detail || "—")}</div>` +
+      `<div>Dependencias del último plan: ${deps}</div>` +
+      `<div class="muted">Origen de datos: ${esc(c.live_source)}</div>`;
+  } catch (e) { $("health").className = "pill down"; $("health").textContent = "API no disponible"; $("checks").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+
+async function loadModel() {
+  try {
+    const m = await api("/api/model");
+    const t = m.metrics_test, b = m.metrics_baseline_profile, s = m.system_hourly_departures;
+    $("model").classList.remove("muted");
+    $("model").innerHTML =
+      `<div>${esc(m.model)}</div>` +
+      `<div>MAE salidas por estación-hora: <b>${t.departures.mae}</b> (perfil histórico ${b.departures.mae})</div>` +
+      `<div>MAE llegadas por estación-hora: <b>${t.arrivals.mae}</b> (perfil histórico ${b.arrivals.mae})</div>` +
+      `<div>R² del total del sistema por hora: <b>${s.r2_model}</b> (perfil ${s.r2_baseline})</div>` +
+      `<div class="muted">${m.stations} estaciones · datos ${esc(m.data_period.from)} → ${esc(m.data_period.to)} · test desde ${esc(m.split.test_from)}</div>`;
+  } catch (e) { $("model").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+
+function drawMap() {
+  const zone = $("zone").value;
+  const shown = STATIONS.filter(s => !zone || s.region === zone);
+  if (window.L) {
+    if (!map) {
+      map = L.map("map", { preferCanvas: true }).setView([38.9, -77.03], 12);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(map);
+    }
+    Object.values(markers).forEach(m => map.removeLayer(m)); markers = {};
+    for (const s of shown) {
+      const m = L.circleMarker([s.lat, s.lon], { radius: s.risk === "ok" ? 4 : 7, color: "#fff", weight: 1,
+        fillColor: COLORS[s.risk], fillOpacity: s.risk === "ok" ? .6 : .95 })
+        .bindTooltip(`${s.name} · ${RISK_TXT[s.risk]} · ${s.bikes_now}/${s.capacity} bicis`)
+        .on("click", () => showStation(s.station_id)).addTo(map);
+      markers[s.station_id] = m;
+    }
+    if (shown.length) map.fitBounds(L.latLngBounds(shown.map(s => [s.lat, s.lon])), { padding: [20, 20] });
+  } else {  // sin Leaflet (sin conexión al CDN): plano SVG con las coordenadas
+    const W = 800, H = 470, lats = shown.map(s => s.lat), lons = shown.map(s => s.lon);
+    const [a, b, c, d] = [Math.min(...lats), Math.max(...lats), Math.min(...lons), Math.max(...lons)];
+    const pts = shown.map(s => `<circle data-id="${esc(s.station_id)}" cx="${20 + (s.lon - c) / (d - c || 1) * (W - 40)}" cy="${H - 20 - (s.lat - a) / (b - a || 1) * (H - 40)}" r="${s.risk === "ok" ? 3 : 5}" fill="${COLORS[s.risk]}" opacity="${s.risk === "ok" ? .6 : .95}"><title>${esc(s.name)} · ${RISK_TXT[s.risk]}</title></circle>`).join("");
+    $("map").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%">${pts}</svg>`;
+    $("map").querySelectorAll("circle").forEach(el => el.addEventListener("click", () => showStation(el.dataset.id)));
+  }
+}
+
+function drawActions() {
+  const zone = $("zone").value;
+  const rows = ACTIONS.filter(a => !zone || a.zone === zone);
+  $("a-meta").textContent = `${rows.length} acciones`;
+  $("actions").innerHTML = rows.slice(0, 200).map(a =>
+    `<tr class="act" data-id="${esc(a.to_id || a.from_id)}"><td>${a.priority}</td><td>${esc(a.when)}</td>` +
+    `<td><span class="tag ${a.type}">${a.type}</span> ${actionText(a)}</td><td><b>${a.bikes}</b></td><td>${esc(a.zone)}</td></tr>`).join("")
+    || `<tr><td colspan="5" class="muted">Sin acciones para esta zona.</td></tr>`;
+  $("actions").querySelectorAll("tr.act").forEach(tr => tr.addEventListener("click", () => showStation(tr.dataset.id)));
+}
+
+function stockChart(path, cap, hours) {
+  const W = 520, H = 150, P = 28, n = path.length;
+  if (!n) return "";
+  const x = i => P + i * (W - 2 * P) / Math.max(n - 1, 1), y = v => H - P - v / (cap || 1) * (H - 2 * P);
+  const line = path.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const ticks = [0, Math.floor(n / 2), n - 1].map(i => `<text x="${x(i)}" y="${H - 8}" font-size="11" fill="#56676A" text-anchor="middle">${esc((hours[i] || "").slice(11, 16))}</text>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Stock previsto de bicis hora a hora">
+    <line x1="${P}" x2="${W - P}" y1="${y(cap)}" y2="${y(cap)}" stroke="#2F6DB5" stroke-dasharray="4 4"/>
+    <text x="${W - P}" y="${y(cap) - 4}" font-size="11" fill="#2F6DB5" text-anchor="end">capacidad ${cap}</text>
+    <line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" stroke="#D9682A" stroke-dasharray="4 4"/>
+    <text x="${W - P}" y="${y(0) - 4}" font-size="11" fill="#D9682A" text-anchor="end">vacía</text>
+    <polyline points="${line}" fill="none" stroke="#2B8C7F" stroke-width="2.5"/>${ticks}</svg>`;
+}
+
+async function showStation(id) {
+  try {
+    const s = await api(`/api/stations/${encodeURIComponent(id)}`);
+    const acts = s.actions.map(a => `<li>${esc(a.when)}: ${a.type} de ${bikes(a.bikes)} — ${esc(a.reason)}</li>`).join("");
+    const already = s.first_risk_ts && s.hours.length && s.first_risk_ts.slice(0, 13) === s.hours[0].slice(0, 13);
+    const riskWhen = !s.first_risk_ts ? "" : already ? " (ya en riesgo al empezar el plan)" : " hacia las " + esc(s.first_risk_ts.slice(11, 16));
+    $("station").classList.remove("muted");
+    $("station").innerHTML =
+      `<div><b>${esc(s.name)}</b> <span class="muted">(${esc(s.station_id)} · ${esc(s.region)})</span></div>` +
+      `<div>Ahora: <b>${s.bikes_now}</b> bicis de ${s.capacity} · previsto 24 h: ${s.pred_departures} salidas, ${s.pred_arrivals} llegadas</div>` +
+      `<div>Riesgo: <b style="color:${COLORS[s.risk]}">${RISK_TXT[s.risk]}</b>${riskWhen}${s.has_history ? "" : " <span class='muted'>(estación sin histórico: perfil medio)</span>"}</div>` +
+      stockChart(s.stock_path, s.capacity, s.hours) + (acts ? `<ul>${acts}</ul>` : `<div class="muted">Sin acciones para esta estación.</div>`);
+    if (map && markers[id]) map.panTo(markers[id].getLatLng());
+  } catch (e) { $("station").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+
+async function loadReport() {
+  try {
+    const r = await api("/api/report");
+    const meta = r.ai ? `${r.ai.provider} · ${r.ai.model} · ${r.ai.latency_ms} ms` : "IA no disponible: plan por reglas";
+    $("r-meta").textContent = meta;
+    $("report").classList.remove("muted");
+    $("report").innerHTML = md(r.briefing || r.rules_plan);
+  } catch (e) { $("report").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+
+async function regenerate() {
+  const btn = $("r-btn"); btn.disabled = true; btn.textContent = "Generando…";
+  try {
+    const body = { zone: $("r-zone").value || null, provider: $("r-provider").value || null };
+    const r = await api("/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    $("r-meta").textContent = `${r.provider} · ${r.model} · ${r.latency_ms} ms · ${r.actions_used} acciones`;
+    $("report").innerHTML = md(r.text);
+  } catch (e) { $("report").innerHTML = `<span class="err">No se pudo generar: ${esc(e.message)}</span>`; }
+  finally { btn.disabled = false; btn.textContent = "Regenerar con IA"; }
+}
+
+async function loadPlan() {
+  try {
+    const [run, st, ac, zones] = await Promise.all([api("/api/run"), api("/api/stations"), api("/api/actions?limit=1000"), api("/api/zones")]);
+    STATIONS = st.stations; HOURS = st.hours; ACTIONS = ac.actions;
+    $("k-st").textContent = run.stations; $("k-empty").textContent = run.empty_risk; $("k-full").textContent = run.full_risk;
+    $("k-bikes").textContent = run.bikes_to_move; $("k-act").textContent = run.actions;
+    $("horizon").textContent = `Plan ${run.horizon.start.slice(0, 16)} → ${run.horizon.end.slice(11, 16)} · generado ${run.generated_at.slice(0, 16).replace("T", " ")} UTC`;
+    const opts = zones.map(z => `<option value="${esc(z.zone)}">${esc(z.zone)} (${z.bikes_to_move} bicis)</option>`).join("");
+    $("zone").insertAdjacentHTML("beforeend", opts); $("r-zone").insertAdjacentHTML("beforeend", opts);
+    drawMap(); drawActions();
+  } catch (e) {
+    $("actions").innerHTML = `<tr><td colspan="5" class="err">${esc(e.message)}</td></tr>`;
+    $("map").innerHTML = `<p class="err" style="padding:16px">${esc(e.message)}</p>`;
+  }
+}
+
+$("zone").addEventListener("change", () => { drawMap(); drawActions(); });
+$("r-btn").addEventListener("click", regenerate);
+loadHealth(); loadModel(); loadPlan(); loadReport();
+</script>
+</body>
+</html>
