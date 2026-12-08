@@ -1,0 +1,231 @@
+# Proyecto III — BikeDemand Ops (en vivo, por estación)
+
+**Plan nocturno de reequilibrado para Capital Bikeshare (Washington DC): qué estación se va a vaciar o llenar en las próximas 24 h, cuántas bicis mover, de dónde a dónde y antes de qué hora.** Incluye API REST, dashboard web y despliegue.
+
+Autor: Guillermo Zapata Cassinello · DSIA 2026-2027 · Trabajo Final (amplía el [Proyecto II](../Proyecto_II/README.md))
+
+```text
+Ingesta (viajes mensuales + GBFS en vivo + Open-Meteo + Nager.Date) → Procesamiento (bronze/silver/gold, cuarentena)
+→ Modelo sklearn por estación → Motor de decisión + LLM (Nemotron) → API FastAPI → Dashboard web → Despliegue (Render)
+```
+
+---
+
+## 1. Problema y solución
+
+En el Proyecto II el sistema predecía la **demanda total de la ciudad** por hora: decía *cuándo* actuar, pero no *dónde*. El equipo de operaciones necesita saber **qué estaciones** se quedarán sin bicis (nadie puede alquilar) o sin anclajes libres (nadie puede devolver).
+
+**BikeDemand Ops** ejecuta cada noche este proceso:
+
+1. Lee el **estado real de cada estación** en ese momento (bicis y anclajes libres) de la API pública GBFS de Capital Bikeshare.
+2. Pide el **tiempo de las próximas 24 h** (Open-Meteo) y los **festivos** (Nager.Date).
+3. Un **modelo scikit-learn** predice, para cada estación y cada hora, cuántas bicis **salen** y cuántas **llegan**.
+4. **Simula el stock** de cada estación hora a hora y detecta cuáles se vaciarán o llenarán, y cuándo.
+5. Genera **acciones concretas**: *"mover 12 bicis de Eastern Market Metro a Lincoln Park (0,9 km) antes de las 07:00"*. Empareja estaciones con excedente y con déficit cercanas; el resto se repone o retira con furgoneta.
+6. **Nemotron 3.5 Bolt** (NVIDIA) redacta el **parte para los conductores**, agrupado por zona.
+7. Publica el resultado, que la **API** sirve y el **dashboard** muestra (mapa de riesgo, acciones, stock previsto, parte y salud del servicio).
+
+El modelo se **reentrena cada mes**, porque Capital Bikeshare publica los viajes del mes anterior hacia el día 5.
+
+## 2. Arquitectura
+
+![Arquitectura del Proyecto III](docs/arquitectura_p3.svg)
+
+| Componente | Tipo | Ritmo | Qué hace |
+|---|---|---|---|
+| Viajes Capital Bikeshare | fuente | mensual | ZIP con ~600.000 viajes/mes: hora y estación de origen y destino |
+| `fetch-trips` (`jobs_live.py`) | ingesta | mensual | Descarga idempotente a `data/raw/trips/` (bronze, inmutable) |
+| Validación (`pipeline/trips.py`) | transforma + control | mensual | Contrato de columnas; duración 1 min–24 h; `ride_id` duplicado. Lo rechazado va a cuarentena con su motivo. Las e-bikes aparcadas fuera de estación quedan **fuera de alcance** (no cuentan como error). Gate `error_rate ≤ 5 %` |
+| Silver | almacena | — | `station_hour_counts.csv` (salidas y llegadas por estación y hora) + `stations_catalog.csv` |
+| Gold (`pipeline/station_features.py`) | transforma | — | Rejilla completa estación × hora (las horas sin viajes cuentan como 0) + tiempo histórico + calendario + perfil de cada estación |
+| Entrenamiento (`pipeline/station_model.py`) | modelo | mensual | 2 × `HistGradientBoostingRegressor(loss="poisson")`. Split temporal y **gate** frente al perfil histórico |
+| Registro | almacena | — | `models/station_model.joblib` + `station_model_card.json` (métricas, periodo, hash de datos) |
+| Bordes de datos (`integrations/gbfs_client.py`, `open_data_client.py`) | ingesta | nocturno | Timeout, reintento solo en 429/5xx/timeout, errores tipados, `APIResult` |
+| Inferencia + motor de decisión (`pipeline/rebalancing.py`) | negocio | nocturno | Simula el stock, detecta el riesgo y propone traslados (≤ 2 km), reposiciones y retiradas |
+| Borde IA (`integrations/ai_client.py`) | IA externa | nocturno / a demanda | `complete()` → `AIResponse`. Si falla, se publica solo el plan por reglas (`degraded`) |
+| Serving (`live/` → rama `live-data`) | almacena | nocturno | `run.json`, `stations.json`, `actions.json`, `report.json`, `briefing.md`, `forecast_hours.csv` |
+| API (`api/main.py`) | servicio | siempre | FastAPI; lee `live/` local o `LIVE_BASE_URL` (rama `live-data`), con caché de 5 min |
+| Dashboard (`api/static/index.html`) | consume | siempre | HTML + JS que **solo** usa la API (`fetch`) |
+| Orquestador | control | — | GitHub Actions (nightly, monthly, CI) y Render (despliegue automático) |
+| Monitorización | control | — | `/health`, `run.json`, model card, logs `clave=valor` con `run_id` y latencia |
+
+**Todo es batch.** El reentrenamiento es mensual porque los viajes se publican cada mes; lo que cambia cada noche es el estado de las estaciones y la previsión del tiempo. No hace falta streaming: el turno de los conductores se planifica por horas.
+
+## 3. Datos
+
+| Fuente | Uso | Acceso | Licencia / condiciones |
+|---|---|---|---|
+| [Capital Bikeshare · trip history](https://capitalbikeshare.com/system-data) | entrenamiento | `https://s3.amazonaws.com/capitalbikeshare-data/YYYYMM-capitalbikeshare-tripdata.zip` | Capital Bikeshare Data License Agreement |
+| [Capital Bikeshare · GBFS](https://gbfs.capitalbikeshare.com/gbfs/gbfs.json) | estado actual | JSON sin clave | ídem |
+| [Open-Meteo](https://open-meteo.com/) Forecast + Historical Weather API | tiempo (24 h / histórico) | JSON sin clave | CC BY 4.0 |
+| [Nager.Date](https://date.nager.at/) | festivos de EE. UU. y del Distrito de Columbia | JSON sin clave | MIT |
+
+**Cómo se lee la API en tiempo real (GBFS).** `gbfs.json` es un índice con la URL de cada *feed*. Se usan tres:
+
+- `station_information`: datos estáticos (`station_id`, `short_name`, nombre, lat/lon, `capacity`, `region_id`).
+- `station_status`: datos vivos (`num_bikes_available`, `num_docks_available`, `is_renting`, `is_returning`, `last_reported`).
+- `system_regions`: nombre de cada zona (Washington DC, Arlington, Alexandria…).
+
+Se cruzan por `station_id`. **El enlace con el histórico de viajes es el `short_name`**: el `start_station_id` de los ficheros de viajes (p. ej. `31201`) es el `short_name` de GBFS, no su `station_id` interno. Las estaciones nuevas, sin histórico, usan el perfil medio del sistema y se marcan en el dashboard.
+
+**Octubre de 2025, primer fichero procesado:** 624.869 viajes. 587.791 válidos; 11.714 en cuarentena (11.363 de menos de 1 min y 351 de más de 24 h, `error_rate` = 1,9 %); 25.364 fuera de alcance (e-bikes sin estación). Tiene 819 estaciones, de las cuales 765 superan el mínimo de 30 viajes para entrar al modelo.
+
+## 4. Modelo por estación
+
+- **Objetivos:** `departures` y `arrivals` por estación y hora (recuentos: 0, 1, 2…). Por eso se usa **pérdida de Poisson**.
+- **Variables:**
+  - calendario: `hr`, `weekday`, `workingday`, `holiday`;
+  - tiempo: `temp_c`, `feels_like_c`, `humidity_pct`, `wind_kmh`, `weathersit`;
+  - estación: `lat`, `lon` y su **perfil histórico** (media de salidas/llegadas de esa estación a esa hora en ese tipo de día, y su media global).
+- **Sin fuga de información:** los perfiles de la evaluación se calculan **solo con el periodo de entrenamiento**. El modelo final se reentrena con todo el histórico.
+- **Validación:** split temporal; los últimos `TEST_DAYS = 7` días son test. Los días incompletos de los extremos de cada fichero se descartan.
+- **Línea base:** el propio perfil histórico de cada estación. Es exigente, porque ya recoge la rutina de cada estación.
+- **Gate:** el modelo solo se promociona si `MAE ≤ 1,01 × MAE del perfil` en salidas **y** en llegadas. Si no, sale con exit 1 y se mantiene el modelo anterior.
+
+### Métricas
+
+> ⚠️ **Pendiente de actualizar tras el primer entrenamiento con tiempo real.** Las cifras de abajo son de la validación de octubre de 2025 hecha **sin** el histórico meteorológico (tiempo constante). Al ejecutar `train-stations` con red, los valores definitivos quedan en `models/station_model_card.json`.
+
+| Octubre 2025 · test 25–31/10 · 765 estaciones | Modelo | Perfil histórico |
+|---|---|---|
+| MAE salidas por estación-hora | 0,613 | 0,615 |
+| MAE llegadas por estación-hora | 0,601 | 0,601 |
+| R² del total del sistema por hora | 0,904 | 0,897 |
+
+**Cómo leerlo:** de media, el modelo se equivoca en ~0,6 bicis por estación y hora. Sin el tiempo real empata con el perfil: es lo esperable, porque lo que el perfil **no** puede saber es que va a llover o que es festivo, y eso solo lo aporta el modelo cuando se entrena con el histórico meteorológico.
+
+## 5. Motor de decisión
+
+- **Umbrales:** "casi vacía" = bicis ≤ max(2, 10 % de la capacidad); "casi llena" = anclajes libres ≤ max(2, 10 % de la capacidad).
+- **Simulación:** `stock(t) = clip(stock(t−1) − salidas + llegadas, 0, capacidad)`, partiendo de las bicis reales de GBFS.
+- **Cantidad:** las bicis que faltan o sobran para pasar el horizonte sin entrar en riesgo, acotadas por la capacidad.
+- **Acciones:**
+  - **traslado** entre una estación con excedente y otra con déficit a ≤ 2 km;
+  - **reponer** desde furgoneta, si no hay donante cerca;
+  - **retirar** a furgoneta, si sobra.
+
+  Cada acción lleva su plazo ("cuanto antes" si ya está en riesgo; si no, 1 h antes del riesgo) y una prioridad (bicis / (1 + horas hasta el plazo)).
+- Todas las funciones son puras y están probadas con casos concretos (`tests/test_live.py`).
+
+## 6. IA: parte para conductores
+
+| | |
+|---|---|
+| Proveedor | NVIDIA API Catalog (gratuito) · alternativa Hugging Face · `mock` en tests y CI |
+| Modelo | `nvidia/nemotron-3.5-bolt-e4b` (razonamiento desactivado) |
+| Entrada | Solo el plan calculado: acciones prioritarias (`TOP_ACTIONS = 15`), resumen por zona, horas de lluvia y festivos |
+| Salida | Parte en español (≤ 220 palabras): resumen, acciones por zona en orden de plazo y avisos |
+| Prompt | `integrations/prompts.py`, versión `stations-plan-v1`. Prohíbe inventar estaciones, barrios o cifras |
+| Robustez | Reintento solo en 429/5xx/timeout. Si falla: estado `degraded` y se publica el plan por reglas, que siempre está |
+| A demanda | `POST /analyze` (y el botón "Regenerar con IA" del dashboard) regenera el parte, opcionalmente para una sola zona |
+
+## 7. API
+
+`uvicorn bikedemand.api.main:app --reload` → <http://localhost:8000> (dashboard) y <http://localhost:8000/docs> (OpenAPI).
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/health` | `ok` / `degraded`: modelo cargado, antigüedad del último plan (< 30 h) y estado de sus dependencias |
+| GET | `/api/run` | Resumen del último plan |
+| GET | `/api/stations?risk=vacia&zone=…` | Estaciones con riesgo, bicis ahora, previsión 24 h |
+| GET | `/api/stations/{id}` | Detalle + stock previsto hora a hora + acciones de esa estación |
+| GET | `/api/actions?zone=…&type=traslado&limit=50` | Acciones priorizadas |
+| GET | `/api/zones` | Resumen por zona |
+| GET | `/api/report` | Plan por reglas + parte IA |
+| GET | `/api/model` | Ficha del modelo (métricas) |
+| POST | `/predict` | `{station_id, ts, holiday, weather}` → salidas y llegadas previstas de esa hora |
+| POST | `/analyze` | `{provider?, zone?, top_n?}` → parte regenerado por el LLM |
+
+**Errores:** 400 entrada inválida (p. ej. `provider=nvidia` sin clave) · 404 estación o zona inexistente · 422 validación (Pydantic) · 502 fallo del proveedor de IA · 503 sin modelo o sin plan nocturno. Cada respuesta lleva `X-Request-ID`, y el log registra método, ruta, estado y latencia.
+
+```bash
+curl -s localhost:8000/health
+curl -s -X POST localhost:8000/predict -H 'Content-Type: application/json' \
+     -d '{"station_id":"31623","ts":"2026-12-09T08:00:00","weather":{"temp_c":6,"weathersit":3}}'
+curl -s -X POST localhost:8000/analyze -H 'Content-Type: application/json' -d '{"zone":"Arlington"}'
+```
+
+## 8. Dashboard web
+
+Es una sola página (`api/static/index.html`) servida por la API y que **solo consume la API real** con `fetch`:
+
+- indicadores: estaciones evaluadas, en riesgo de vaciarse o llenarse, bicis a mover y número de acciones;
+- **mapa** (Leaflet + OpenStreetMap) con las estaciones coloreadas por riesgo y un filtro por zona;
+- **acciones** priorizadas: al hacer clic se abre la estación;
+- **detalle de estación**: bicis ahora y curva del stock previsto en 24 h, con las líneas de capacidad y de vacía;
+- **parte IA**, con el botón "Regenerar con IA" (llama a `POST /analyze`);
+- **operación**: estado de `/health`, dependencias del último plan y métricas del modelo.
+
+![Dashboard (datos simulados)](docs/dashboard_simulado.png)
+
+*Captura con el modelo de octubre y un estado de estaciones **simulado** (sin red en el entorno de desarrollo; el mapa sale como plano SVG de respaldo porque no cargó Leaflet).*
+
+## 9. Puesta en marcha local
+
+```bash
+cd Proyecto_III
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env                                     # AI_PROVIDER=nvidia + NVIDIA_API_KEY
+
+# 1) Datos y modelo (mensual)
+python -m bikedemand fetch-trips --month 202510          # o copia el zip a data/raw/trips/
+python -m bikedemand fetch-trips --month 202511
+python -m bikedemand prepare-trips
+python -m bikedemand train-stations                      # usa el histórico de Open-Meteo (necesita red)
+
+# 2) Plan (cada noche)
+python -m bikedemand nightly                             # escribe live/
+
+# 3) API + dashboard
+uvicorn bikedemand.api.main:app --reload                 # http://localhost:8000
+```
+
+Docker: `docker build -t bikedemand . && docker run -p 8000:8000 -e LIVE_BASE_URL=… bikedemand`.
+
+El pipeline de **ciudad** del Proyecto II sigue disponible: `prepare`, `train`, `forecast` y `run-all`.
+
+## 10. Automatización (GitHub Actions)
+
+| Workflow | Cuándo | Qué hace |
+|---|---|---|
+| `proyecto_iii_ci.yml` | cada push / PR | Tests con cobertura ≥ 80 % (incluye la API con TestClient) + smoke test de arranque de la API |
+| `proyecto_iii_nightly.yml` | cada día 07:17 UTC (02:17 en DC) y manual | `nightly` con NVIDIA (o `mock` si no hay secreto) → publica `live/` en la rama **`live-data`** |
+| `proyecto_iii_monthly.yml` | día 6 de cada mes y manual | `fetch-trips` de los 2 últimos meses → `prepare-trips` → `train-stations` → si pasa el gate, sube el modelo a `main` |
+
+Configuración:
+- **Settings → Secrets → Actions:** `NVIDIA_API_KEY`.
+- **Settings → Actions → General → Workflow permissions:** "Read and write" (para publicar en `live-data` y subir el modelo).
+
+## 11. Despliegue (Render)
+
+1. Render → **New → Blueprint** → este repositorio. Lee `render.yaml`: un servicio web gratuito con `rootDir: Proyecto_III` y `healthCheckPath: /health`.
+2. En el servicio, añade la variable secreta `NVIDIA_API_KEY`. `LIVE_BASE_URL` ya apunta a la rama `live-data`.
+3. Cada push a `main` redespliega. El plan nocturno **no** requiere redespliegue: la API lee la rama `live-data` (caché de 5 min).
+
+URL del despliegue: `https://<tu-servicio>.onrender.com` *(rellenar al desplegar)*. En el plan gratuito el servicio se duerme tras 15 min sin uso; la primera petición tarda unos segundos.
+
+## 12. Tests y calidad
+
+```bash
+pytest                       # 97 tests sin red (los 11 de la API se omiten si no está FastAPI)
+pytest -m integration        # pipeline completo, modelo versionado y API
+```
+
+- **Viajes:** reglas de calidad, contrato, conservación de viajes en los recuentos, ids `31201.0` → `31201`.
+- **Features y modelo:** rejilla completa, días parciales, estación sin histórico, train → guardar → cargar → predecir, errores.
+- **Motor de decisión:** simulación acotada, umbrales, emparejado por cercanía, furgoneta y estaciones fuera de servicio.
+- **GBFS:** v2 y v3, feed ausente, regiones caídas (no fatal), capacidad ausente.
+- **Jobs:** extremo a extremo; modo degradado (IA y festivos caídos); GBFS o tiempo caídos (exit 3); gates (exit 1); CLI.
+- **API:** todos los endpoints, errores 400/404/422/502/503, `/health` degradado, caché remota y dashboard servido.
+
+## 13. Limitaciones y siguientes pasos
+
+- **Incertidumbre:** el plan usa la previsión media. Un siguiente paso es dar intervalos (cuantiles) y priorizar por probabilidad de vaciarse.
+- **Rutas:** las acciones no optimizan la ruta de la furgoneta; un *vehicle routing* sencillo agruparía los traslados por recorrido.
+- **Intradía:** el plan es nocturno; podría recalcularse cada pocas horas con el mismo job (GBFS se actualiza cada minuto).
+- **Histórico:** con más meses de viajes, el modelo capta mejor la estacionalidad.
+
+## 14. Uso de IA
+
+Ver [`AI_USAGE.md`](AI_USAGE.md).

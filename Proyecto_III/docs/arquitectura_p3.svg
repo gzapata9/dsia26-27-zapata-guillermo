@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1620 1090" width="1620" height="1090" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+<marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#777"/></marker>
+</defs>
+<rect width="1620" height="1090" fill="#ffffff"/>
+<text x="810.0" y="34" font-size="21" font-weight="700" fill="#222" text-anchor="middle" >BikeDemand Ops — arquitectura del Proyecto III (previsión por estación en vivo)</text>
+<text x="810.0" y="56" font-size="12.5" font-weight="normal" fill="#555" text-anchor="middle" >Flujo de datos (→) · flujo de control (- - →) · flujo de negocio: estado actual + previsión → acciones por estación → conductores</text>
+<rect x="268" y="76" width="1336" height="452" rx="14" fill="#6B4BA1" fill-opacity="0.05" stroke="#6B4BA1" stroke-opacity="0.55" stroke-dasharray="3 5" stroke-width="1.4"/>
+<text x="280" y="94" font-size="12" font-weight="700" fill="#6B4BA1" text-anchor="start" >JOB mensual (día 6) · fetch-trips → prepare-trips → train-stations · batch</text>
+<rect x="268" y="548" width="1336" height="140" rx="14" fill="#B26A00" fill-opacity="0.05" stroke="#B26A00" stroke-opacity="0.55" stroke-dasharray="3 5" stroke-width="1.4"/>
+<text x="280" y="566" font-size="12" font-weight="700" fill="#B26A00" text-anchor="start" >JOB nocturno (02:17 en Washington DC) · nightly · batch diario</text>
+<rect x="530" y="708" width="1074" height="148" rx="14" fill="#21618C" fill-opacity="0.05" stroke="#21618C" stroke-opacity="0.55" stroke-dasharray="3 5" stroke-width="1.4"/>
+<text x="542" y="726" font-size="12" font-weight="700" fill="#21618C" text-anchor="start" >SERVICIO · Render (API + dashboard, despliegue automático)</text>
+<rect x="40" y="110" width="215" height="98" rx="9" fill="#EAF1FB" stroke="#2F5D9B" stroke-width="1.6"/>
+<text x="147.5" y="131" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Viajes Capital Bikeshare</text>
+<text x="147.5" y="150" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >ZIP mensual (~600.000 viajes)</text>
+<text x="147.5" y="165" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >origen/destino y hora</text>
+<text x="147.5" y="180" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >Capital Bikeshare Data License</text>
+<rect x="305" y="110" width="215" height="98" rx="9" fill="#E4F4F1" stroke="#1F7A63" stroke-width="1.6"/>
+<text x="412.5" y="131" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Ingesta (fetch-trips)</text>
+<text x="412.5" y="150" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >descarga idempotente</text>
+<text x="412.5" y="165" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >contrato de 11 columnas</text>
+<text x="412.5" y="180" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >→ exit 2 si no se cumple</text>
+<rect x="570" y="110" width="215" height="98" rx="9" fill="#F1ECF8" stroke="#6B4BA1" stroke-width="1.6"/>
+<text x="677.5" y="131" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Raw / Bronze</text>
+<text x="677.5" y="150" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >data/raw/trips/*.zip</text>
+<text x="677.5" y="165" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >inmutable: se puede</text>
+<text x="677.5" y="180" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >reprocesar siempre</text>
+<rect x="835" y="110" width="215" height="98" rx="9" fill="#E4F4F1" stroke="#1F7A63" stroke-width="1.6"/>
+<text x="942.5" y="131" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Validación y calidad</text>
+<text x="942.5" y="150" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >duración 1 min–24 h, duplicados</text>
+<text x="942.5" y="165" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >sin estación → fuera de alcance</text>
+<text x="942.5" y="180" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >gate error_rate ≤ 5 % → exit 1</text>
+<rect x="1100" y="110" width="215" height="98" rx="9" fill="#F1ECF8" stroke="#6B4BA1" stroke-width="1.6"/>
+<text x="1207.5" y="131" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Silver</text>
+<text x="1207.5" y="150" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >recuentos estación × hora</text>
+<text x="1207.5" y="165" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >(salidas y llegadas)</text>
+<text x="1207.5" y="180" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >+ catálogo de estaciones</text>
+<rect x="1365" y="110" width="215" height="98" rx="9" fill="#F1ECF8" stroke="#6B4BA1" stroke-width="1.6"/>
+<text x="1472.5" y="131" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Gold</text>
+<text x="1472.5" y="150" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >rejilla estación × hora (con 0)</text>
+<text x="1472.5" y="165" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >+ tiempo + calendario</text>
+<text x="1472.5" y="180" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >+ perfil de cada estación</text>
+<path d="M255,159.0 L301,159.0" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M520,159.0 L566,159.0" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M785,159.0 L831,159.0" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M1050,159.0 L1096,159.0" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M1315,159.0 L1361,159.0" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="835" y="262" width="215" height="72" rx="9" fill="#FBE3E3" stroke="#A33A3A" stroke-width="1.6"/>
+<text x="942.5" y="283" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Cuarentena</text>
+<text x="942.5" y="302" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >rejected_trips.csv</text>
+<text x="942.5" y="317" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >viaje + reject_reason</text>
+<path d="M942.5,208 L942.5,258" fill="none" stroke="#A33A3A" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ahg)"/>
+<rect x="305" y="262" width="215" height="72" rx="9" fill="#FBE3E3" stroke="#A33A3A" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="412.5" y="283" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Reprocesamiento</text>
+<text x="412.5" y="302" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >corregir y relanzar</text>
+<text x="412.5" y="317" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >prepare-trips (idempotente)</text>
+<path d="M835,298 L524,298" fill="none" stroke="#A33A3A" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ahg)"/>
+<path d="M412.5,262 L412.5,212" fill="none" stroke="#A33A3A" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ahg)"/>
+<rect x="1100" y="262" width="215" height="72" rx="9" fill="#EAF1FB" stroke="#2F5D9B" stroke-width="1.6"/>
+<text x="1207.5" y="283" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Open-Meteo histórico</text>
+<text x="1207.5" y="302" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >tiempo observado hora a hora</text>
+<text x="1207.5" y="317" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >+ Nager.Date (festivos)</text>
+<path d="M1315,298 L1472.5,298 L1472.5,212" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1365" y="410" width="215" height="98" rx="9" fill="#E9F5E1" stroke="#3F7D20" stroke-width="1.6"/>
+<text x="1472.5" y="431" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Entrenamiento</text>
+<text x="1472.5" y="450" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >2 × HistGradientBoosting</text>
+<text x="1472.5" y="465" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >Poisson: salidas y llegadas</text>
+<text x="1472.5" y="480" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >gate MAE ≤ 1,01 × perfil</text>
+<path d="M1522.5,208 L1522.5,406" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1100" y="410" width="215" height="98" rx="9" fill="#F1ECF8" stroke="#6B4BA1" stroke-width="1.6"/>
+<text x="1207.5" y="431" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Registro de modelo</text>
+<text x="1207.5" y="450" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >models/station_model.joblib</text>
+<text x="1207.5" y="465" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >+ model card (métricas,</text>
+<text x="1207.5" y="480" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >hash de datos, periodo)</text>
+<path d="M1365,459.0 L1319,459.0" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="40" y="578" width="215" height="98" rx="9" fill="#EAF1FB" stroke="#2F5D9B" stroke-width="1.6"/>
+<text x="147.5" y="599" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Fuentes en vivo</text>
+<text x="147.5" y="618" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >GBFS: bicis y anclajes AHORA</text>
+<text x="147.5" y="633" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >Open-Meteo: tiempo 24 h</text>
+<text x="147.5" y="648" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >Nager.Date: festivos</text>
+<rect x="305" y="578" width="215" height="98" rx="9" fill="#E4F4F1" stroke="#1F7A63" stroke-width="1.6"/>
+<text x="412.5" y="599" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Bordes de datos</text>
+<text x="412.5" y="618" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >gbfs_client · open_data_client</text>
+<text x="412.5" y="633" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >timeout, reintento 5xx/429</text>
+<text x="412.5" y="648" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >GBFS o tiempo caído → exit 3</text>
+<path d="M255,627.0 L301,627.0" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="570" y="578" width="215" height="98" rx="9" fill="#E9F5E1" stroke="#3F7D20" stroke-width="1.6"/>
+<text x="677.5" y="599" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Inferencia por estación</text>
+<text x="677.5" y="618" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >salidas y llegadas previstas</text>
+<text x="677.5" y="633" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >~800 estaciones × 24 h</text>
+<text x="677.5" y="648" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >(sin histórico → perfil medio)</text>
+<path d="M520,627.0 L566,627.0" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M1207.5,508 L1207.5,542 L677.5,542 L677.5,574" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="942.5" y="536" font-size="11" font-weight="normal" fill="#555" text-anchor="middle" font-style="italic">load_station_model()</text>
+<rect x="835" y="578" width="215" height="98" rx="9" fill="#E9F5E1" stroke="#3F7D20" stroke-width="1.6"/>
+<text x="942.5" y="599" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Motor de decisión</text>
+<text x="942.5" y="618" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >simula el stock hora a hora</text>
+<text x="942.5" y="633" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >riesgo de vaciarse / llenarse</text>
+<text x="942.5" y="648" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >traslados ≤ 2 km, reponer, retirar</text>
+<path d="M785,627.0 L831,627.0" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1100" y="578" width="215" height="98" rx="9" fill="#FFF1DB" stroke="#B26A00" stroke-width="1.6"/>
+<text x="1207.5" y="599" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Borde IA (LLM)</text>
+<text x="1207.5" y="618" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >Nemotron 3.5 Bolt (NVIDIA)</text>
+<text x="1207.5" y="633" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >parte para conductores</text>
+<text x="1207.5" y="648" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >falla → solo reglas (degradado)</text>
+<path d="M1050,627.0 L1096,627.0" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1365" y="578" width="215" height="98" rx="9" fill="#F1ECF8" stroke="#6B4BA1" stroke-width="1.6"/>
+<text x="1472.5" y="599" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Serving: live/</text>
+<text x="1472.5" y="618" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >run · stations · actions</text>
+<text x="1472.5" y="633" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >report · briefing.md</text>
+<text x="1472.5" y="648" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >→ rama live-data (GitHub)</text>
+<path d="M1315,627.0 L1361,627.0" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1365" y="742" width="215" height="98" rx="9" fill="#E6F0F7" stroke="#21618C" stroke-width="1.6"/>
+<text x="1472.5" y="763" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >API FastAPI</text>
+<text x="1472.5" y="782" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >/health · /api/stations · /actions</text>
+<text x="1472.5" y="797" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >/predict (modelo en vivo)</text>
+<text x="1472.5" y="812" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >/analyze (regenera el parte)</text>
+<path d="M1472.5,676 L1472.5,738" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="1464.5" y="732" font-size="11" font-weight="normal" fill="#555" text-anchor="end" font-style="italic">LIVE_BASE_URL</text>
+<rect x="1100" y="742" width="215" height="98" rx="9" fill="#E6F0F7" stroke="#21618C" stroke-width="1.6"/>
+<text x="1207.5" y="763" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Dashboard web</text>
+<text x="1207.5" y="782" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >mapa de riesgo por estación</text>
+<text x="1207.5" y="797" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >acciones, stock previsto,</text>
+<text x="1207.5" y="812" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >parte IA y salud del servicio</text>
+<path d="M1365,791.0 L1319,791.0" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="1340" y="785.0" font-size="11" font-weight="normal" fill="#555" text-anchor="middle" font-style="italic">JSON</text>
+<rect x="815" y="742" width="215" height="98" rx="9" fill="#FDE9E7" stroke="#B3361F" stroke-width="1.6"/>
+<text x="922.5" y="763" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Usuarios</text>
+<text x="922.5" y="782" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >jefe de turno y</text>
+<text x="922.5" y="797" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >conductores de furgoneta:</text>
+<text x="922.5" y="812" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >mueven bicis antes del riesgo</text>
+<path d="M1100,791.0 L1034,791.0" fill="none" stroke="#444" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="40" y="880" width="750" height="78" rx="9" fill="#F2F2F2" stroke="#5A5A5A" stroke-width="1.6"/>
+<text x="415.0" y="901" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Orquestador</text>
+<text x="415.0" y="920" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >GitHub Actions: nightly diario · monthly el día 6 · CI en cada push</text>
+<text x="415.0" y="935" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >Render: redespliegue automático · exit 0 OK · 1 gate · 2 entrada · 3 dependencia</text>
+<rect x="835" y="880" width="750" height="78" rx="9" fill="#F2F2F2" stroke="#5A5A5A" stroke-width="1.6"/>
+<text x="1210.0" y="901" font-size="13.5" font-weight="700" fill="#222" text-anchor="middle" >Monitorización</text>
+<text x="1210.0" y="920" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >/health: modelo + frescura del plan (&lt; 30 h) + dependencias</text>
+<text x="1210.0" y="935" font-size="11" font-weight="normal" fill="#3a3a3a" text-anchor="middle" >run.json, model card, logs con run_id y latencia · gates de datos y modelo</text>
+<path d="M40,919 L18,919 L18,360 L291,360 L291,194 L301,194" fill="none" stroke="#444" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ahg)"/>
+<text x="26" y="352" font-size="11" font-weight="normal" fill="#666" text-anchor="start" font-style="italic">mensual</text>
+<path d="M210,880 L210,706 L365,706 L365,680" fill="none" stroke="#444" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ahg)"/>
+<text x="218" y="726" font-size="11" font-weight="normal" fill="#666" text-anchor="start" font-style="italic">cada noche</text>
+<path d="M1435,880 L1435,844" fill="none" stroke="#444" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ahg)"/>
+<rect x="40" y="1000" width="18" height="14" rx="3" fill="#EAF1FB" stroke="#2F5D9B" stroke-width="1.4"/>
+<text x="64" y="1011.5" font-size="11.5" font-weight="normal" fill="#222" text-anchor="start" >Fuente de datos</text>
+<rect x="185.0" y="1000" width="18" height="14" rx="3" fill="#F1ECF8" stroke="#6B4BA1" stroke-width="1.4"/>
+<text x="209.0" y="1011.5" font-size="11.5" font-weight="normal" fill="#222" text-anchor="start" >Almacena</text>
+<rect x="283.8" y="1000" width="18" height="14" rx="3" fill="#E4F4F1" stroke="#1F7A63" stroke-width="1.4"/>
+<text x="307.8" y="1011.5" font-size="11.5" font-weight="normal" fill="#222" text-anchor="start" >Transforma / valida</text>
+<rect x="455.2" y="1000" width="18" height="14" rx="3" fill="#E9F5E1" stroke="#3F7D20" stroke-width="1.4"/>
+<text x="479.2" y="1011.5" font-size="11.5" font-weight="normal" fill="#222" text-anchor="start" >Modelo / negocio</text>
+<rect x="606.8" y="1000" width="18" height="14" rx="3" fill="#FFF1DB" stroke="#B26A00" stroke-width="1.4"/>
+<text x="630.8" y="1011.5" font-size="11.5" font-weight="normal" fill="#222" text-anchor="start" >IA externa</text>
+<rect x="718.8" y="1000" width="18" height="14" rx="3" fill="#E6F0F7" stroke="#21618C" stroke-width="1.4"/>
+<text x="742.8" y="1011.5" font-size="11.5" font-weight="normal" fill="#222" text-anchor="start" >Servicio web</text>
+<rect x="844.0" y="1000" width="18" height="14" rx="3" fill="#F2F2F2" stroke="#5A5A5A" stroke-width="1.4"/>
+<text x="868.0" y="1011.5" font-size="11.5" font-weight="normal" fill="#222" text-anchor="start" >Control</text>
+<rect x="936.2" y="1000" width="18" height="14" rx="3" fill="#FBE3E3" stroke="#A33A3A" stroke-width="1.4"/>
+<text x="960.2" y="1011.5" font-size="11.5" font-weight="normal" fill="#222" text-anchor="start" >Rechazados</text>
+<rect x="1048.2" y="1000" width="18" height="14" rx="3" fill="#FDE9E7" stroke="#B3361F" stroke-width="1.4"/>
+<text x="1072.2" y="1011.5" font-size="11.5" font-weight="normal" fill="#222" text-anchor="start" >Consume</text>
+<text x="40" y="1040" font-size="11.5" font-weight="normal" fill="#444" text-anchor="start" >Todo es batch: el reentrenamiento es mensual porque Capital Bikeshare publica los viajes una vez al mes; lo que cambia cada noche es el estado de las estaciones y la previsión del tiempo. No hace falta streaming: los conductores planifican el turno por horas.</text>
+</svg>
