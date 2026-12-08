@@ -1,0 +1,13 @@
+# Capas generadas por `prepare` (se regeneran desde data/raw)
+data/silver/
+data/gold/
+data/quarantine/
+# Salidas de cada ejecución
+outputs/
+.env
+.coverage
+# Proyecto III
+data/raw/trips/*
+!data/raw/trips/.gitkeep
+live/*
+!live/.gitkeep
