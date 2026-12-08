@@ -1,0 +1,54 @@
+# Reentrenamiento mensual: Capital Bikeshare publica los viajes del mes anterior hacia el día 5.
+# Descarga los últimos meses, valida, entrena con el tiempo histórico de Open-Meteo y, SOLO si
+# el gate se cumple (MAE <= 1,01 × perfil histórico), sube el modelo nuevo a main.
+name: Proyecto III · Reentrenamiento mensual
+
+on:
+  schedule:
+    - cron: "23 9 6 * *"   # día 6 de cada mes, 09:23 UTC
+  workflow_dispatch:
+    inputs:
+      months:
+        description: "Meses a usar (YYYYMM separados por espacios). Vacío = los 2 últimos."
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Proyecto_III
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: Proyecto_III/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Descargar viajes
+        run: |
+          MONTHS="${{ github.event.inputs.months }}"
+          if [ -z "$MONTHS" ]; then
+            MONTHS="$(date -u -d "$(date -u +%Y-%m-01) -2 month" +%Y%m) $(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y%m)"
+          fi
+          for m in $MONTHS; do python -m bikedemand --output-dir outputs fetch-trips --month "$m"; done
+      - name: Preparar y entrenar (con gate)
+        run: |
+          python -m bikedemand --output-dir outputs prepare-trips
+          python -m bikedemand --output-dir outputs train-stations
+      - name: Subir el modelo promocionado
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add models/station_model.joblib models/station_model_card.json
+          git commit -m "model: reentrenamiento mensual $(date -u +%Y-%m)" || echo "Sin cambios"
+          git push
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retrain-${{ github.run_id }}
+          path: Proyecto_III/outputs/

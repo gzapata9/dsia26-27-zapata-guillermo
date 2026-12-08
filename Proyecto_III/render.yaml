@@ -1,0 +1,21 @@
+# Despliegue en Render (Blueprint): Dashboard de Render → New → Blueprint → este repo.
+services:
+  - type: web
+    name: bikedemand-ops
+    runtime: python
+    plan: free
+    rootDir: Proyecto_III
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn bikedemand.api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.1"
+      # El job nocturno de GitHub Actions publica las salidas en la rama live-data
+      - key: LIVE_BASE_URL
+        value: https://raw.githubusercontent.com/gzapata9/dsia26-27-zapata-guillermo/live-data/live
+      - key: AI_PROVIDER
+        value: nvidia
+      - key: NVIDIA_API_KEY
+        sync: false   # se introduce a mano en Render (secreto)

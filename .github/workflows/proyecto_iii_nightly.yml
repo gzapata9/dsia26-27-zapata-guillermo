@@ -1,0 +1,51 @@
+# Job nocturno: estado real de las estaciones (GBFS) + tiempo de las próximas 24 h →
+# plan de reequilibrado por estación + parte de Nemotron. Publica las salidas en la rama
+# `live-data`, de donde las lee la API desplegada (LIVE_BASE_URL). Sin redesplegar.
+name: Proyecto III · Plan nocturno
+
+on:
+  schedule:
+    - cron: "17 7 * * *"   # 07:17 UTC = 02:17 en Washington DC (03:17 en horario de verano)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Proyecto_III
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: Proyecto_III/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Plan nocturno
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          PROVIDER=mock
+          if [ -n "${NVIDIA_API_KEY}" ]; then PROVIDER=nvidia; fi
+          python -m bikedemand --output-dir outputs nightly --provider "$PROVIDER"
+      - name: Publicar en la rama live-data
+        run: |
+          cp -r live /tmp/live
+          cd /tmp && rm -rf pub && mkdir pub && cd pub
+          git init -q -b live-data
+          mkdir live && cp /tmp/live/*.json /tmp/live/*.md /tmp/live/*.csv live/
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add live && git commit -qm "live: plan nocturno $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live-data
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-${{ github.run_id }}
+          path: |
+            Proyecto_III/live/
+            Proyecto_III/outputs/
