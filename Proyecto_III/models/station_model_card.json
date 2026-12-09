@@ -1,0 +1,68 @@
+{
+  "model": "2 × HistGradientBoostingRegressor (loss=poisson): salidas y llegadas por estación y hora",
+  "features": [
+    "hr",
+    "weekday",
+    "workingday",
+    "holiday",
+    "temp_c",
+    "feels_like_c",
+    "humidity_pct",
+    "wind_kmh",
+    "weathersit",
+    "lat",
+    "lon",
+    "prof_dep",
+    "prof_arr",
+    "st_dep_mean",
+    "st_arr_mean"
+  ],
+  "trained_at": "2026-12-09T01:33:03+00:00",
+  "sklearn_version": "1.9.1",
+  "data_hash": "1ca08267f30299f8",
+  "data_period": {
+    "from": "2026-10-01 00:00:00",
+    "to": "2026-11-30 23:00:00"
+  },
+  "stations": 846,
+  "rows": 1218240,
+  "split": {
+    "type": "temporal",
+    "test_from": "2026-11-24",
+    "test_days": 7,
+    "rows_train": 1096416,
+    "rows_test": 121824
+  },
+  "metrics_test": {
+    "departures": {
+      "mae": 0.5331,
+      "rmse": 1.128
+    },
+    "arrivals": {
+      "mae": 0.5242,
+      "rmse": 1.1538
+    }
+  },
+  "metrics_baseline_profile": {
+    "departures": {
+      "mae": 0.5912,
+      "rmse": 1.2533
+    },
+    "arrivals": {
+      "mae": 0.5818,
+      "rmse": 1.2628
+    }
+  },
+  "system_hourly_departures": {
+    "r2_model": -0.0686,
+    "r2_baseline": -0.7459
+  },
+  "params": {
+    "loss": "poisson",
+    "max_iter": 300,
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 63,
+    "random_state": 42
+  },
+  "holidays_status": "ok"
+}
