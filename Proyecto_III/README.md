@@ -68,7 +68,7 @@ El modelo se **reentrena cada mes**, porque Capital Bikeshare publica los viajes
 
 Se cruzan por `station_id`. **El enlace con el histórico de viajes es el `short_name`**: el `start_station_id` de los ficheros de viajes (p. ej. `31201`) es el `short_name` de GBFS, no su `station_id` interno. Las estaciones nuevas, sin histórico, usan el perfil medio del sistema y se marcan en el dashboard.
 
-**Octubre de 2025, primer fichero procesado:** 624.869 viajes. 587.791 válidos; 11.714 en cuarentena (11.363 de menos de 1 min y 351 de más de 24 h, `error_rate` = 1,9 %); 25.364 fuera de alcance (e-bikes sin estación). Tiene 819 estaciones, de las cuales 765 superan el mínimo de 30 viajes para entrar al modelo.
+**Datos con los que está entrenado el modelo (octubre y noviembre de 2026):** 1.192.716 viajes; 1.120.370 válidos; 21.355 en cuarentena (`error_rate` = 1,79 %); 50.991 fuera de alcance (e-bikes sin estación). Hay 879 estaciones, de las cuales 846 superan el mínimo de 30 viajes y entran al modelo. Durante el desarrollo el *gate* detectó un caso real: el mismo mes cargado dos veces (zip y CSV) disparó el `error_rate` al 38 % por `ride_id` duplicados y el pipeline se paró sin publicar nada.
 
 ## 4. Modelo por estación
 
@@ -84,15 +84,17 @@ Se cruzan por `station_id`. **El enlace con el histórico de viajes es el `short
 
 ### Métricas
 
-> ⚠️ **Pendiente de actualizar tras el primer entrenamiento con tiempo real.** Las cifras de abajo son de la validación de octubre de 2025 hecha **sin** el histórico meteorológico (tiempo constante). Al ejecutar `train-stations` con red, los valores definitivos quedan en `models/station_model_card.json`.
+Entrenamiento con octubre y noviembre de 2026 y el tiempo histórico real de Open-Meteo. Test: 24–29/11/2026, semana de Thanksgiving (26/11). Ficha completa en `models/station_model_card.json`.
 
-| Octubre 2025 · test 25–31/10 · 765 estaciones | Modelo | Perfil histórico |
-|---|---|---|
-| MAE salidas por estación-hora | 0,613 | 0,615 |
-| MAE llegadas por estación-hora | 0,601 | 0,601 |
-| R² del total del sistema por hora | 0,904 | 0,897 |
+| Test 24–29/11/2026 · 846 estaciones | Modelo | Perfil histórico (línea base) | Mejora |
+|---|---|---|---|
+| MAE salidas por estación-hora | **0,533** | 0,591 | −10 % |
+| MAE llegadas por estación-hora | **0,524** | 0,582 | −10 % |
+| R² del total del sistema por hora | **−0,07** | −0,75 | — |
 
-**Cómo leerlo:** de media, el modelo se equivoca en ~0,6 bicis por estación y hora. Sin el tiempo real empata con el perfil: es lo esperable, porque lo que el perfil **no** puede saber es que va a llover o que es festivo, y eso solo lo aporta el modelo cuando se entrena con el histórico meteorológico.
+**Cómo leerlo:**
+- **MAE:** de media, el modelo se equivoca en ~0,5 bicis por estación y hora, un 10 % menos que la rutina histórica de cada estación. Esa diferencia es justo lo que aporta saber el tiempo y los festivos, y es la métrica que decide qué estación se vacía o se llena. Es también la que usa el gate.
+- **R² del sistema:** sale negativo en los dos porque la semana de test es la de Thanksgiving, con una demanda total muy por debajo de una semana normal. El perfil histórico (−0,75) predice una semana normal y falla mucho; el modelo (−0,07) corrige gran parte de esa caída, pero no toda. Es una prueba exigente: en una semana sin festivo cabe esperar un R² bastante más alto, pero no lo hemos medido aquí.
 
 ## 5. Motor de decisión
 
