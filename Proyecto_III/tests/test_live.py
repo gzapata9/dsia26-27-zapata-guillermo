@@ -34,7 +34,7 @@ def live_settings(tmp_path, trips_df):
         zf.writestr("202510-capitalbikeshare-tripdata.csv", trips_df.to_csv(index=False))
         zf.writestr("__MACOSX/._basura.csv", "x")  # los zips de Capital Bikeshare traen esta carpeta
     return Settings(trips_dir=trips_dir, data_dir=tmp_path / "data", model_dir=tmp_path / "models",
-                    output_dir=tmp_path / "out", live_dir=tmp_path / "live", test_days=3, max_mae_ratio=1.5,
+                    output_dir=tmp_path / "out", live_dir=tmp_path / "live", test_days=3, val_days=3, max_mae_ratio=1.5,
                     ai_max_attempts=1)
 
 
@@ -87,9 +87,10 @@ def test_profiles_fallback_for_unknown_station(grid):
 
 
 def test_station_model_train_save_load_predict(tmp_path, grid):
-    res = sm.train_station_model(grid, test_days=3, max_iter=40)
+    res = sm.train_station_model(grid, test_days=3, val_days=3, max_iter=40)
     card = res.card
     assert card["split"]["test_from"] == "2025-10-12" and card["stations"] == 12
+    assert card["split"]["val_from"] == "2025-10-09" and card["split"]["train_until"] == "2025-10-08"
     # el patrón es aprendible: el modelo no es peor que el perfil por mucho
     assert card["metrics_test"]["departures"]["mae"] <= card["metrics_baseline_profile"]["departures"]["mae"] * 1.1
     sm.save_station_model(res, tmp_path / "m.joblib", tmp_path / "card.json")
@@ -107,8 +108,28 @@ def test_station_model_errors(tmp_path, grid):
         sm.train_station_model(grid.drop(columns=["temp_c"]))
     with pytest.raises(DataContractError):
         sm.train_station_model(grid, test_days=60)
+    with pytest.raises(DataContractError, match="validación"):
+        sm.train_station_model(grid, test_days=3, val_days=11)  # 14 días: no queda train
     with pytest.raises(ModelNotFoundError):
         sm.load_station_model(tmp_path / "no.joblib")
+
+
+def test_model_selection_uses_validation_and_deploys_evaluated_artifact(grid):
+    """Feedback del Proyecto II: comparar en validación y publicar las métricas del artefacto desplegado."""
+    cands = [{"max_iter": 5, "max_leaf_nodes": 7}, {"max_iter": 40, "max_leaf_nodes": 31}]
+    res = sm.train_station_model(grid, test_days=3, val_days=3, candidates=cands)
+    card, bundle = res.card, res.bundle
+    for t in sf.TARGETS:
+        sel = card["selection"][t]
+        assert set(sel["validation_mae"]) == {"iter5_leaves7", "iter40_leaves31"}
+        assert sel["validation_mae"][sel["chosen"]] == min(sel["validation_mae"].values())
+        assert card["params"][t]["max_iter"] == bundle["models"][t].max_iter  # card = artefacto guardado
+    # el desplegado NO ha visto el test: entrenado hasta el día anterior al test
+    assert card["deployed_trained_on"]["to"] < card["split"]["test_from"]
+    # las métricas de test publicadas son exactamente las del modelo del bundle
+    test = sf.apply_profiles(grid[grid["ts"] >= pd.Timestamp(card["split"]["test_from"])], bundle["profiles"])
+    pred = np.clip(bundle["models"]["departures"].predict(test[bundle["features"]]), 0, None)
+    assert round(float(np.mean(np.abs(test["departures"] - pred))), 4) == card["metrics_test"]["departures"]["mae"]
 
 
 # ------------------------------------------------------------------ motor de decisión

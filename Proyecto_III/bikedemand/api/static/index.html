@@ -173,6 +173,8 @@ async function loadModel() {
       `<div>MAE salidas por estación-hora: <b>${t.departures.mae}</b> (perfil histórico ${b.departures.mae})</div>` +
       `<div>MAE llegadas por estación-hora: <b>${t.arrivals.mae}</b> (perfil histórico ${b.arrivals.mae})</div>` +
       `<div>R² del total del sistema por hora: <b>${s.r2_model}</b> (perfil ${s.r2_baseline})</div>` +
+      `<div class="muted">Métricas en test del modelo desplegado` +
+      (m.split.val_from ? ` · elegido en validación (desde ${esc(m.split.val_from)})` : "") + `</div>` +
       `<div class="muted">${m.stations} estaciones · datos ${esc(m.data_period.from)} → ${esc(m.data_period.to)} · test desde ${esc(m.split.test_from)}</div>`;
   } catch (e) { $("model").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
 }

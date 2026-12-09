@@ -11,6 +11,14 @@ Ingesta (viajes mensuales + GBFS en vivo + Open-Meteo + Nager.Date) → Procesam
 
 ---
 
+## Cambios tras el feedback del Proyecto II
+
+| Comentario del profesor | Qué hemos cambiado en el Proyecto III | Dónde se ve |
+|---|---|---|
+| Reservar un conjunto de **validación** para comparar modelos (en el II se comparaban alternativas en el test). | Split temporal en tres tramos: **train / validación (7 días) / test (7 días)**. Las configuraciones candidatas de HistGradientBoosting se comparan **solo en validación**, y el *gate* de promoción también se decide en validación. El test se mira una sola vez, al final. | `pipeline/station_model.py` · `selection` y `metrics_validation` en `models/station_model_card.json` · test `test_model_selection_uses_validation_and_deploys_evaluated_artifact` |
+| Publicar las métricas del **artefacto que realmente se despliega**, o no reentrenarlo con el test. | El modelo desplegado es la configuración ganadora reentrenada con **train + validación**, **sin el test**. Las métricas de test publicadas (README, ficha del modelo, `/api/model`, dashboard) son las de **ese mismo artefacto**. Un test comprueba que el MAE de la ficha coincide con el del modelo guardado. | `deployed_trained_on` y `metrics_test` en la ficha · sección 4 |
+| Reentrenar con **viajes recientes de Capital Bikeshare** (predecir 2026 con datos de 2011-2012 resta credibilidad). | El modelo se entrena con los **viajes reales de octubre y noviembre de 2026** (1,19 M), ya no con el dataset UCI de 2011-2012. El workflow mensual descarga los dos últimos meses publicados y **reentrena solo cada mes**. | sección 3 · `.github/workflows/proyecto_iii_monthly.yml` |
+
 ## 1. Problema y solución
 
 En el Proyecto II el sistema predecía la **demanda total de la ciudad** por hora: decía *cuándo* actuar, pero no *dónde*. El equipo de operaciones necesita saber **qué estaciones** se quedarán sin bicis (nadie puede alquilar) o sin anclajes libres (nadie puede devolver).
@@ -77,12 +85,16 @@ Se cruzan por `station_id`. **El enlace con el histórico de viajes es el `short
   - calendario: `hr`, `weekday`, `workingday`, `holiday`;
   - tiempo: `temp_c`, `feels_like_c`, `humidity_pct`, `wind_kmh`, `weathersit`;
   - estación: `lat`, `lon` y su **perfil histórico** (media de salidas/llegadas de esa estación a esa hora en ese tipo de día, y su media global).
-- **Sin fuga de información:** los perfiles de la evaluación se calculan **solo con el periodo de entrenamiento**. El modelo final se reentrena con todo el histórico.
-- **Validación:** split temporal; los últimos `TEST_DAYS = 7` días son test. Los días incompletos de los extremos de cada fichero se descartan.
+- **Validación (tres tramos temporales):** `train` (hasta el 16/11) · `validación` (`VAL_DAYS = 7`, 17–23/11) · `test` (`TEST_DAYS = 7`, 24/11 en adelante). Los días incompletos de los extremos de cada fichero se descartan.
+- **Selección de modelo en validación:** se comparan tres configuraciones (`max_iter` / `max_leaf_nodes` = 200/31, 300/63 y 400/127), por separado para salidas y llegadas, y gana la de menor MAE **en validación**.
+- **Artefacto desplegado:** la configuración ganadora se reentrena con **train + validación** (perfiles incluidos). El **test no se usa nunca para entrenar ni para decidir**: solo para medir, una vez, el modelo que se despliega.
+- **Sin fuga de información:** en cada paso los perfiles se calculan solo con los datos anteriores al tramo que se evalúa.
 - **Línea base:** el propio perfil histórico de cada estación. Es exigente, porque ya recoge la rutina de cada estación.
-- **Gate:** el modelo solo se promociona si `MAE ≤ 1,01 × MAE del perfil` en salidas **y** en llegadas. Si no, sale con exit 1 y se mantiene el modelo anterior.
+- **Gate (en validación):** el modelo solo se promociona si `MAE ≤ 1,01 × MAE del perfil` en salidas **y** en llegadas. Si no, sale con exit 1 y se mantiene el modelo anterior.
 
 ### Métricas
+
+> **Pendiente de actualizar:** estas cifras son del entrenamiento anterior (train + test sin validación). Se sustituyen por las del reentrenamiento con la metodología nueva.
 
 Entrenamiento con octubre y noviembre de 2026 y el tiempo histórico real de Open-Meteo. Test: 24–29/11/2026, semana de Thanksgiving (26/11). Ficha completa en `models/station_model_card.json`.
 
@@ -210,7 +222,7 @@ Configuración:
 ## 12. Tests y calidad
 
 ```bash
-pytest                       # 97 tests sin red (los 11 de la API se omiten si no está FastAPI)
+pytest                       # 98 tests sin red (los 11 de la API se omiten si no está FastAPI)
 pytest -m integration        # pipeline completo, modelo versionado y API
 ```
 

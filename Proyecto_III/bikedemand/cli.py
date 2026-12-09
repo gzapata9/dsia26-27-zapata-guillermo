@@ -95,8 +95,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "train-stations":
             rep = jobs_live.train_stations(settings, run_id)
-            m, b = rep["metrics_test"], rep["metrics_baseline_profile"]
-            print(f"train-stations OK · MAE salidas {m['departures']['mae']} (perfil {b['departures']['mae']}) · "
+            v, m, b = rep["metrics_validation"], rep["metrics_test"], rep["metrics_baseline_profile"]
+            chosen = {t: rep["selection"][t]["chosen"] for t in rep["selection"]}
+            print(f"train-stations OK · elegido en validación: {chosen} · "
+                  f"MAE validación salidas {v['departures']['mae']} / llegadas {v['arrivals']['mae']}")
+            print(f"  TEST (modelo desplegado) · MAE salidas {m['departures']['mae']} (perfil {b['departures']['mae']}) · "
                   f"MAE llegadas {m['arrivals']['mae']} (perfil {b['arrivals']['mae']}) · "
                   f"R² sistema {rep['system_hourly_departures']['r2_model']}")
             return 0

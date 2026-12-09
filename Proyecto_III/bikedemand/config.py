@@ -59,12 +59,13 @@ class Settings:
     gbfs_url: str = "https://gbfs.capitalbikeshare.com/gbfs/gbfs.json"
     trips_url_template: str = "https://s3.amazonaws.com/capitalbikeshare-data/{yyyymm}-capitalbikeshare-tripdata.zip"
     nightly_hours: int = 24  # horizonte del plan nocturno
-    test_days: int = 7  # split temporal del modelo por estación: últimos N días = test
+    test_days: int = 7  # split temporal del modelo por estación: últimos N días = test (solo evaluación final)
+    val_days: int = 7  # los N días anteriores al test = validación (selección de modelo y gate)
     empty_pct: float = 0.10  # "casi vacía": bicis <= max(2, 10 % de la capacidad)
     full_pct: float = 0.10  # "casi llena": anclajes libres <= max(2, 10 % de la capacidad)
     max_transfer_km: float = 2.0  # distancia máxima para proponer un traslado entre estaciones
     top_actions: int = 15  # acciones que se pasan al LLM
-    max_mae_ratio: float = 1.01  # gate: MAE del modelo <= 1,01 × MAE del perfil histórico (tolerancia 1 %)
+    max_mae_ratio: float = 1.01  # gate (en validación): MAE del modelo <= 1,01 × MAE del perfil (tolerancia 1 %)
     live_base_url: str | None = None  # si se define, la API lee las salidas de esta URL (rama live-data)
     ai_max_attempts: int = 3
     ai_max_tokens: int = 500
@@ -167,6 +168,7 @@ class Settings:
             nightly_hours=num("NIGHTLY_HOURS", d.nightly_hours, int),
             top_actions=num("TOP_ACTIONS", d.top_actions, int),
             test_days=num("TEST_DAYS", d.test_days, int),
+            val_days=num("VAL_DAYS", d.val_days, int),
             max_mae_ratio=num("MAX_MAE_RATIO", d.max_mae_ratio, float),
             live_base_url=(e.get("LIVE_BASE_URL") or None),
         ).validate()

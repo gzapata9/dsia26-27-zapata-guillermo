@@ -98,7 +98,7 @@ def _holidays(settings: Settings, years, holidays_fn) -> tuple[dict, str]:
 
 
 def train_stations(settings: Settings, run_id: str = "-", weather_history_fn: Callable | None = None,
-                   holidays_fn: Callable | None = None, max_iter: int = 300, min_trips: int = 30) -> dict:
+                   holidays_fn: Callable | None = None, max_iter: int | None = None, min_trips: int = 30) -> dict:
     weather_history_fn = weather_history_fn or od.hourly_weather_history
     holidays_fn = holidays_fn or od.public_holidays
     if not settings.trips_silver_path.exists():
@@ -120,13 +120,18 @@ def train_stations(settings: Settings, run_id: str = "-", weather_history_fn: Ca
     if grid.empty:
         raise DataContractError("El tiempo histórico no cubre las horas de los viajes")
 
-    result = sm.train_station_model(grid, settings.test_days, settings.random_state, max_iter)
+    result = sm.train_station_model(grid, settings.test_days, settings.random_state, max_iter,
+                                    val_days=settings.val_days)
     card = result.card
     card["holidays_status"] = hol_status
-    ratios = {t: card["metrics_test"][t]["mae"] / max(card["metrics_baseline_profile"][t]["mae"], 1e-9)
-              for t in sf.TARGETS}
-    report = {"job": "train-stations", "run_id": run_id, "mae_ratio_vs_baseline": ratios,
-              "max_mae_ratio": settings.max_mae_ratio, **card}
+    # Gate de promoción sobre VALIDACIÓN (es una decisión: no se toma mirando el test)
+    ratios = {t: card["metrics_validation"][t]["mae"]
+              / max(card["metrics_baseline_profile_validation"][t]["mae"], 1e-9) for t in sf.TARGETS}
+    ratios_test = {t: round(card["metrics_test"][t]["mae"] / max(card["metrics_baseline_profile"][t]["mae"], 1e-9), 4)
+                   for t in sf.TARGETS}
+    report = {"job": "train-stations", "run_id": run_id, "gate_on": "validation",
+              "mae_ratio_vs_baseline": {t: round(r, 4) for t, r in ratios.items()},
+              "mae_ratio_vs_baseline_test": ratios_test, "max_mae_ratio": settings.max_mae_ratio, **card}
     if any(r > settings.max_mae_ratio for r in ratios.values()):
         report["status"] = "gate_failed"
         _write_json(settings.output_dir / "train_stations_metrics.json", report)
