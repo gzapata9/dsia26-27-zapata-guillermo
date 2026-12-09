@@ -17,9 +17,9 @@
     "st_dep_mean",
     "st_arr_mean"
   ],
-  "trained_at": "2026-12-09T01:33:03+00:00",
+  "trained_at": "2026-12-09T02:55:36+00:00",
   "sklearn_version": "1.9.1",
-  "data_hash": "1ca08267f30299f8",
+  "data_hash": "2353a768da0de879",
   "data_period": {
     "from": "2026-10-01 00:00:00",
     "to": "2026-11-30 23:00:00"
@@ -28,19 +28,66 @@
   "rows": 1218240,
   "split": {
     "type": "temporal",
+    "train_until": "2026-11-16",
+    "val_from": "2026-11-17",
+    "val_days": 7,
     "test_from": "2026-11-24",
     "test_days": 7,
-    "rows_train": 1096416,
+    "rows_train": 954288,
+    "rows_val": 142128,
     "rows_test": 121824
+  },
+  "methodology": "Candidatas comparadas en validación; la ganadora se reentrena con train+validación y ESE artefacto (el desplegado) se evalúa una sola vez en test. El test no se usa para entrenar.",
+  "selection": {
+    "departures": {
+      "validation_mae": {
+        "iter200_leaves31": 0.5337,
+        "iter300_leaves63": 0.5338,
+        "iter400_leaves127": 0.5353
+      },
+      "chosen": "iter200_leaves31"
+    },
+    "arrivals": {
+      "validation_mae": {
+        "iter200_leaves31": 0.5175,
+        "iter300_leaves63": 0.5208,
+        "iter400_leaves127": 0.5235
+      },
+      "chosen": "iter200_leaves31"
+    }
+  },
+  "metrics_validation": {
+    "departures": {
+      "mae": 0.5337,
+      "rmse": 1.0863
+    },
+    "arrivals": {
+      "mae": 0.5175,
+      "rmse": 1.0475
+    }
+  },
+  "metrics_baseline_profile_validation": {
+    "departures": {
+      "mae": 0.5477,
+      "rmse": 1.1083
+    },
+    "arrivals": {
+      "mae": 0.5338,
+      "rmse": 1.0809
+    }
+  },
+  "deployed_trained_on": {
+    "from": "2026-10-01 00:00:00",
+    "to": "2026-11-23 23:00:00"
   },
   "metrics_test": {
     "departures": {
-      "mae": 0.5331,
-      "rmse": 1.128
+      "mae": 0.5285,
+      "rmse": 1.1099
     },
     "arrivals": {
-      "mae": 0.5242,
-      "rmse": 1.1538
+      "mae": 0.5238,
+      "rmse": 1.1206
     }
   },
   "metrics_baseline_profile": {
@@ -54,15 +101,24 @@
     }
   },
   "system_hourly_departures": {
-    "r2_model": -0.0686,
+    "r2_model": -0.0238,
     "r2_baseline": -0.7459
   },
   "params": {
-    "loss": "poisson",
-    "max_iter": 300,
-    "learning_rate": 0.1,
-    "max_leaf_nodes": 63,
-    "random_state": 42
+    "departures": {
+      "loss": "poisson",
+      "learning_rate": 0.1,
+      "random_state": 42,
+      "max_iter": 200,
+      "max_leaf_nodes": 31
+    },
+    "arrivals": {
+      "loss": "poisson",
+      "learning_rate": 0.1,
+      "random_state": 42,
+      "max_iter": 200,
+      "max_leaf_nodes": 31
+    }
   },
   "holidays_status": "ok"
 }
