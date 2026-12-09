@@ -201,11 +201,11 @@ Configuración:
 
 ## 11. Despliegue (Render)
 
-1. Render → **New → Blueprint** → este repositorio. Lee `render.yaml`: un servicio web gratuito con `rootDir: Proyecto_III` y `healthCheckPath: /health`.
+1. Render → **New → Blueprint** → este repositorio. Lee `render.yaml` (en la raíz del repo): un servicio web gratuito con `rootDir: Proyecto_III` y `healthCheckPath: /health`.
 2. En el servicio, añade la variable secreta `NVIDIA_API_KEY`. `LIVE_BASE_URL` ya apunta a la rama `live-data`.
 3. Cada push a `main` redespliega. El plan nocturno **no** requiere redespliegue: la API lee la rama `live-data` (caché de 5 min).
 
-URL del despliegue: `https://<tu-servicio>.onrender.com` *(rellenar al desplegar)*. En el plan gratuito el servicio se duerme tras 15 min sin uso; la primera petición tarda unos segundos.
+**URL del despliegue: <https://bikedemand-ops.onrender.com>** (dashboard en `/`, salud en `/health`, documentación de la API en `/docs`). En el plan gratuito el servicio se duerme tras 15 min sin uso; la primera petición tarda unos segundos.
 
 ## 12. Tests y calidad
 

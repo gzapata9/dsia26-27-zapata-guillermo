@@ -220,7 +220,7 @@ function stockChart(path, cap, hours) {
   const x = i => P + i * (W - 2 * P) / Math.max(n - 1, 1), y = v => H - P - v / (cap || 1) * (H - 2 * P);
   const line = path.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   const ticks = [0, Math.floor(n / 2), n - 1].map(i => `<text x="${x(i)}" y="${H - 8}" font-size="11" fill="#56676A" text-anchor="middle">${esc((hours[i] || "").slice(11, 16))}</text>`).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Stock previsto de bicis hora a hora">
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:620px;display:block;margin-top:8px" role="img" aria-label="Stock previsto de bicis hora a hora">
     <line x1="${P}" x2="${W - P}" y1="${y(cap)}" y2="${y(cap)}" stroke="#2F6DB5" stroke-dasharray="4 4"/>
     <text x="${W - P}" y="${y(cap) - 4}" font-size="11" fill="#2F6DB5" text-anchor="end">capacidad ${cap}</text>
     <line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" stroke="#D9682A" stroke-dasharray="4 4"/>

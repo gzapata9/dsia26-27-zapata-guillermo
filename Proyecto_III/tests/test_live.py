@@ -243,6 +243,10 @@ def test_prepare_train_nightly_end_to_end(trained):
     assert run["horizon"]["hours"] == 24
     for f in jobs_live.LIVE_FILES:
         assert (s.live_dir / f).exists(), f
+    stations_txt = (s.live_dir / "stations.json").read_text()
+    assert "NaT" not in stations_txt and "NaN" not in stations_txt  # null en JSON, no texto
+    ok = [x for x in json.loads(stations_txt)["stations"] if x["risk"] == "ok"]
+    assert all(x["first_risk_ts"] is None for x in ok)
     actions = json.loads((s.live_dir / "actions.json").read_text())["actions"]
     assert actions and all({"type", "bikes", "when", "zone", "priority"} <= set(a) for a in actions)
     report = json.loads((s.live_dir / "report.json").read_text())

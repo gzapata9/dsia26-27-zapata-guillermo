@@ -223,7 +223,10 @@ def nightly(settings: Settings, run_id: str = "-", gbfs_fn: Callable | None = No
     generated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     out = settings.live_dir
     out.mkdir(parents=True, exist_ok=True)
-    stations_out = assessed.drop(columns=["stock_path"]).to_dict(orient="records")
+    st_df = assessed.drop(columns=["stock_path"]).copy()
+    # NaT/NaN → null en el JSON (si no, se serializan como el texto "NaT")
+    st_df["first_risk_ts"] = [None if pd.isna(t) else str(pd.Timestamp(t)) for t in st_df["first_risk_ts"]]
+    stations_out = st_df.astype(object).where(st_df.notna(), None).to_dict(orient="records")
     hours = [str(t) for t in weather["ts"]]
     fc = pred[["station_id", "ts", "pred_dep", "pred_arr"]].round({"pred_dep": 3, "pred_arr": 3})
     fc.to_csv(out / "forecast_hours.csv", index=False)
