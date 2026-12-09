@@ -94,19 +94,29 @@ Se cruzan por `station_id`. **El enlace con el histórico de viajes es el `short
 
 ### Métricas
 
-> **Pendiente de actualizar:** estas cifras son del entrenamiento anterior (train + test sin validación). Se sustituyen por las del reentrenamiento con la metodología nueva.
+Datos: octubre y noviembre de 2026 y el tiempo histórico real de Open-Meteo, 846 estaciones. Ficha completa en `models/station_model_card.json`.
 
-Entrenamiento con octubre y noviembre de 2026 y el tiempo histórico real de Open-Meteo. Test: 24–29/11/2026, semana de Thanksgiving (26/11). Ficha completa en `models/station_model_card.json`.
+**1) Selección en validación (17–23/11/2026).** Modelos entrenados solo con train (1/10–16/11):
 
-| Test 24–29/11/2026 · 846 estaciones | Modelo | Perfil histórico (línea base) | Mejora |
+| MAE en validación por estación-hora | 200 iter · 31 hojas | 300 iter · 63 hojas | 400 iter · 127 hojas | Perfil histórico |
+|---|---|---|---|---|
+| Salidas | **0,5337** ✓ | 0,5338 | 0,5353 | 0,5477 |
+| Llegadas | **0,5175** ✓ | 0,5208 | 0,5235 | 0,5338 |
+
+Gana la configuración más sencilla (200 iteraciones, 31 hojas) en los dos objetivos. El gate se cumple en validación: −2,6 % de MAE en salidas y −3,1 % en llegadas frente al perfil.
+
+**2) Test del modelo desplegado (24–30/11/2026).** Es la configuración elegida, reentrenada con train + validación (1/10–23/11) y medida una sola vez:
+
+| Test 24–30/11/2026 · modelo desplegado | Modelo | Perfil histórico (línea base) | Mejora |
 |---|---|---|---|
-| MAE salidas por estación-hora | **0,533** | 0,591 | −10 % |
+| MAE salidas por estación-hora | **0,529** | 0,591 | −11 % |
 | MAE llegadas por estación-hora | **0,524** | 0,582 | −10 % |
-| R² del total del sistema por hora | **−0,07** | −0,75 | — |
+| R² del total del sistema por hora | **−0,02** | −0,75 | — |
 
 **Cómo leerlo:**
-- **MAE:** de media, el modelo se equivoca en ~0,5 bicis por estación y hora, un 10 % menos que la rutina histórica de cada estación. Esa diferencia es justo lo que aporta saber el tiempo y los festivos, y es la métrica que decide qué estación se vacía o se llena. Es también la que usa el gate.
-- **R² del sistema:** sale negativo en los dos porque la semana de test es la de Thanksgiving, con una demanda total muy por debajo de una semana normal. El perfil histórico (−0,75) predice una semana normal y falla mucho; el modelo (−0,07) corrige gran parte de esa caída, pero no toda. Es una prueba exigente: en una semana sin festivo cabe esperar un R² bastante más alto, pero no lo hemos medido aquí.
+- **MAE:** de media, el modelo desplegado se equivoca en ~0,5 bicis por estación y hora. Es la métrica que decide qué estación se vacía o se llena, y la que usa el gate.
+- **Validación frente a test:** en una semana normal (validación) la mejora sobre el perfil es pequeña, un 3 %, porque la rutina de cada estación ya explica casi todo. En la semana de test, con Thanksgiving (26/11), la mejora sube al 10–11 %: el perfil predice una semana normal, y el modelo usa el festivo y el tiempo. Ahí es donde más aporta.
+- **R² del sistema:** sale negativo porque la demanda total de la semana de Thanksgiving está muy por debajo de una semana normal. El perfil falla mucho (−0,75); el modelo corrige casi toda esa caída (−0,02).
 
 ## 5. Motor de decisión
 
