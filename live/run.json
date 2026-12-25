@@ -1,0 +1,29 @@
+{
+  "job": "nightly",
+  "run_id": "b233e153",
+  "generated_at": "2026-12-25T14:51:09+00:00",
+  "status": "degraded",
+  "dependencies": {
+    "gbfs": "ok",
+    "weather": "ok",
+    "holidays": "ok",
+    "ai": "degraded"
+  },
+  "horizon": {
+    "start": "2026-12-25 09:00:00",
+    "end": "2026-12-26 08:00:00",
+    "hours": 24
+  },
+  "gbfs_fetched_at": "2026-12-25T14:49:36+00:00",
+  "stations": 883,
+  "empty_risk": 290,
+  "full_risk": 125,
+  "bikes_to_move": 1210,
+  "actions": 388,
+  "stations_without_history": 37,
+  "model_trained_at": "2026-12-09T02:55:36+00:00",
+  "weather_bad_hours": 0,
+  "holidays": [
+    "Christmas Day (25/12)"
+  ]
+}
